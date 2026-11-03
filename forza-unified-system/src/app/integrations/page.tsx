@@ -7,12 +7,11 @@ import {
   ArrowDownToLine,
   ArrowLeftRight,
   ArrowUpFromLine,
-  BadgeCheck,
   Building2,
   CircleAlert,
+  CircleCheck,
   Clock3,
   Database,
-  ExternalLink,
   FileCheck2,
   KeyRound,
   Link2Off,
@@ -22,7 +21,6 @@ import {
   RefreshCw,
   Settings2,
   ShieldCheck,
-  ShoppingCart,
   Workflow,
 } from "lucide-react";
 import {
@@ -42,7 +40,42 @@ type IntegrationPageProps = {
   searchParams?: Promise<{ brand?: string }>;
 };
 
+type ProviderCode = "odoo" | "ecash";
 type FlowDirection = "import" | "export" | "bidirectional";
+
+type IntegrationConnection = {
+  id: string;
+  brand_id: string;
+  provider_code: ProviderCode;
+  display_name: string;
+  connection_status: string;
+  endpoint_url: string | null;
+  external_company_id: string | null;
+  sync_enabled: boolean;
+  sync_direction: string;
+  last_successful_sync_at: string | null;
+  last_error_at: string | null;
+  last_error_message: string | null;
+  credentials_configured: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+type IntegrationSyncRun = {
+  id: string;
+  connection_id: string;
+  sync_type: string;
+  sync_direction: string;
+  status: string;
+  trigger_source: string;
+  processed_count: number;
+  success_count: number;
+  failed_count: number;
+  error_message: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+};
 
 type IntegrationFlow = {
   label: string;
@@ -58,12 +91,12 @@ const odooFlows: IntegrationFlow[] = [
   },
   {
     label: "Purchase Orders",
-    description: "Link procurement records to external purchase orders.",
+    description: "Connect procurement records to Odoo orders.",
     direction: "bidirectional",
   },
   {
     label: "Product & SKU Mapping",
-    description: "Match Odoo products with Forza inventory products.",
+    description: "Match Odoo products with Forza inventory SKUs.",
     direction: "bidirectional",
   },
   {
@@ -73,7 +106,7 @@ const odooFlows: IntegrationFlow[] = [
   },
   {
     label: "Financial Reporting",
-    description: "Prepare validated operational figures for accounting.",
+    description: "Prepare validated financial records for accounting.",
     direction: "export",
   },
 ];
@@ -81,27 +114,27 @@ const odooFlows: IntegrationFlow[] = [
 const ecashFlows: IntegrationFlow[] = [
   {
     label: "POS Sales Transactions",
-    description: "Import sales by transaction, date, and outlet.",
+    description: "Import external transactions by outlet and date.",
     direction: "import",
   },
   {
     label: "Sold Dish Quantities",
-    description: "Map POS menu items to active Recipe Maker recipes.",
+    description: "Map POS menu items to Recipe Maker recipes.",
     direction: "import",
   },
   {
     label: "Recipe Ingredient Consumption",
-    description: "Apply validated recipe consumption to inventory.",
+    description: "Deduct validated sold quantities from inventory.",
     direction: "import",
   },
   {
     label: "Discounts & Payments",
-    description: "Reconcile financial fields with reported sales.",
+    description: "Reconcile POS financial amounts with sales records.",
     direction: "import",
   },
   {
     label: "Transaction Reconciliation",
-    description: "Detect missing, duplicated, or reversed transactions.",
+    description: "Detect duplicate, missing, and reversed transactions.",
     direction: "bidirectional",
   },
 ];
@@ -109,6 +142,60 @@ const ecashFlows: IntegrationFlow[] = [
 function getBrandCode(value?: string) {
   const code = String(value || "FORZA").trim().toUpperCase();
   return code === "FUSION" ? "FUSION" : "FORZA";
+}
+
+function formatDate(value: string | null | undefined) {
+  if (!value) return "Never";
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Unavailable";
+
+  return new Intl.DateTimeFormat("en-GB", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Europe/Skopje",
+  }).format(date);
+}
+
+function formatStatus(value: string) {
+  return value
+    .split("_")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+function statusStyle(status: string) {
+  switch (status) {
+    case "connected":
+    case "completed":
+      return "border-emerald-200 bg-emerald-50 text-emerald-800";
+    case "error":
+    case "failed":
+      return "border-red-200 bg-red-50 text-red-800";
+    case "configured":
+    case "running":
+    case "partial":
+      return "border-amber-200 bg-amber-50 text-amber-800";
+    default:
+      return "border-slate-200 bg-slate-100 text-slate-600";
+  }
+}
+
+function StatusBadge({ status }: { status: string }) {
+  return (
+    <span
+      className={`inline-flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-black ${statusStyle(status)}`}
+    >
+      {status === "connected" || status === "completed" ? (
+        <CircleCheck size={14} />
+      ) : status === "error" || status === "failed" ? (
+        <CircleAlert size={14} />
+      ) : (
+        <Link2Off size={14} />
+      )}
+      {formatStatus(status)}
+    </span>
+  );
 }
 
 function DirectionIcon({
@@ -119,11 +206,9 @@ function DirectionIcon({
   if (direction === "import") {
     return <ArrowDownToLine size={15} />;
   }
-
   if (direction === "export") {
     return <ArrowUpFromLine size={15} />;
   }
-
   return <ArrowLeftRight size={15} />;
 }
 
@@ -148,7 +233,7 @@ function FlowList({ flows }: { flows: IntegrationFlow[] }) {
             </p>
           </div>
 
-          <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-black uppercase tracking-wide text-slate-500">
+          <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-black uppercase text-slate-500">
             {flow.direction}
           </span>
         </div>
@@ -165,7 +250,7 @@ function ConnectionRow({
   value: string;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 border-b border-slate-100 py-3 last:border-b-0">
+    <div className="flex items-center justify-between gap-3 border-b border-slate-100 py-3 last:border-0">
       <span className="text-sm font-bold text-slate-500">
         {title}
       </span>
@@ -177,19 +262,19 @@ function ConnectionRow({
 }
 
 function ProviderPanel({
-  name,
-  type,
-  description,
-  flows,
-  accent,
+  provider,
+  connection,
+  runs,
 }: {
-  name: string;
-  type: string;
-  description: string;
-  flows: IntegrationFlow[];
-  accent: "purple" | "blue";
+  provider: ProviderCode;
+  connection: IntegrationConnection | null;
+  runs: IntegrationSyncRun[];
 }) {
-  const isOdoo = accent === "purple";
+  const isOdoo = provider === "odoo";
+  const name = isOdoo ? "Odoo" : "eCash";
+  const flows = isOdoo ? odooFlows : ecashFlows;
+  const status = connection?.connection_status || "disconnected";
+  const latestRun = runs[0] || null;
 
   return (
     <section className="glass-panel overflow-hidden rounded-[2rem]">
@@ -203,7 +288,7 @@ function ProviderPanel({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-4">
             <div
-              className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl shadow-sm ${
+              className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl ${
                 isOdoo
                   ? "bg-purple-100 text-purple-800"
                   : "bg-blue-100 text-blue-800"
@@ -218,21 +303,22 @@ function ProviderPanel({
 
             <div>
               <p className="text-xs font-black uppercase tracking-[0.2em] text-slate-400">
-                {type}
+                {isOdoo
+                  ? "Enterprise Resource Planning"
+                  : "Point of Sale"}
               </p>
               <h2 className="mt-1 text-2xl font-black text-slate-950">
                 {name}
               </h2>
               <p className="mt-2 max-w-lg text-sm font-semibold leading-6 text-slate-600">
-                {description}
+                {isOdoo
+                  ? "Purchasing, supplier records, products, inventory and financial integration."
+                  : "POS transactions, sold recipes, inventory deduction and sales reconciliation."}
               </p>
             </div>
           </div>
 
-          <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-black text-slate-600 shadow-sm">
-            <Link2Off size={15} />
-            Not Connected
-          </div>
+          <StatusBadge status={status} />
         </div>
       </div>
 
@@ -247,27 +333,65 @@ function ProviderPanel({
 
           <div className="rounded-2xl border border-slate-200 bg-white px-4">
             <ConnectionRow
-              title="Connection Status"
-              value="Not Configured"
+              title="Database Registration"
+              value={connection ? "Registered" : "Not Registered"}
             />
             <ConnectionRow
-              title="Authentication"
-              value="Pending API Setup"
+              title="Connection Status"
+              value={formatStatus(status)}
+            />
+            <ConnectionRow
+              title="Credentials"
+              value={
+                connection?.credentials_configured
+                  ? "Marked Configured"
+                  : "Not Configured"
+              }
+            />
+            <ConnectionRow
+              title="Synchronization"
+              value={
+                connection?.sync_enabled
+                  ? "Enabled in Database"
+                  : "Disabled"
+              }
+            />
+            <ConnectionRow
+              title="Direction"
+              value={formatStatus(connection?.sync_direction || "import")}
             />
             <ConnectionRow
               title="Last Successful Sync"
-              value="Never"
+              value={formatDate(connection?.last_successful_sync_at)}
             />
             <ConnectionRow
-              title="Automatic Sync"
-              value="Not Enabled"
-            />
-            <ConnectionRow
-              title="Data Mapping"
-              value="Not Configured"
+              title="Last Sync Attempt"
+              value={formatDate(latestRun?.created_at)}
             />
           </div>
         </div>
+
+        {connection?.last_error_message ? (
+          <div className="rounded-2xl border border-red-200 bg-red-50 p-4">
+            <div className="flex gap-3">
+              <CircleAlert
+                size={19}
+                className="mt-0.5 shrink-0 text-red-700"
+              />
+              <div className="min-w-0">
+                <p className="text-sm font-black text-red-950">
+                  Last Connection Error
+                </p>
+                <p className="mt-1 break-words text-xs font-semibold leading-5 text-red-900">
+                  {connection.last_error_message}
+                </p>
+                <p className="mt-2 text-xs text-red-700">
+                  {formatDate(connection.last_error_at)}
+                </p>
+              </div>
+            </div>
+          </div>
+        ) : null}
 
         <div>
           <div className="mb-4 flex items-center gap-2">
@@ -276,8 +400,58 @@ function ProviderPanel({
               Planned Data Flows
             </h3>
           </div>
-
           <FlowList flows={flows} />
+        </div>
+
+        <div>
+          <div className="mb-4 flex items-center gap-2">
+            <Activity size={18} className="text-slate-500" />
+            <h3 className="text-lg font-black text-slate-950">
+              Recent Sync Activity
+            </h3>
+          </div>
+
+          <div className="space-y-2">
+            {runs.slice(0, 5).map((run) => (
+              <div
+                key={run.id}
+                className="rounded-2xl border border-slate-200 bg-white p-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-black text-slate-950">
+                    {formatStatus(run.sync_type)}
+                  </p>
+                  <StatusBadge status={run.status} />
+                </div>
+
+                <p className="mt-2 text-xs font-bold text-slate-500">
+                  {formatDate(run.created_at)}
+                  {" · "}
+                  {formatStatus(run.trigger_source)}
+                </p>
+
+                <p className="mt-2 text-xs font-semibold text-slate-600">
+                  Processed: {run.processed_count}
+                  {" · "}
+                  Successful: {run.success_count}
+                  {" · "}
+                  Failed: {run.failed_count}
+                </p>
+
+                {run.error_message ? (
+                  <p className="mt-2 break-words text-xs font-bold text-red-700">
+                    {run.error_message}
+                  </p>
+                ) : null}
+              </div>
+            ))}
+
+            {runs.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-5 text-sm font-semibold text-slate-500">
+                No synchronization history recorded.
+              </div>
+            ) : null}
+          </div>
         </div>
 
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
@@ -288,12 +462,12 @@ function ProviderPanel({
             />
             <div>
               <p className="text-sm font-black text-amber-950">
-                Connection setup required
+                API implementation required
               </p>
               <p className="mt-1 text-xs font-semibold leading-5 text-amber-900">
-                API authentication, external system access,
-                identifier mapping, and sync validation must be
-                completed before live transfers are enabled.
+                Database records show configuration state only.
+                An authenticated backend connector and verified
+                provider API are required before live data transfer.
               </p>
             </div>
           </div>
@@ -303,17 +477,13 @@ function ProviderPanel({
           <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-100 px-4 py-3 text-sm font-black text-slate-400">
             <KeyRound size={17} />
             Configure Connection
-            <span className="text-[10px] uppercase">
-              · Pending
-            </span>
+            <span className="text-[10px] uppercase">· Pending</span>
           </div>
 
           <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-100 px-4 py-3 text-sm font-black text-slate-400">
             <RefreshCw size={17} />
             Synchronize
-            <span className="text-[10px] uppercase">
-              · Disabled
-            </span>
+            <span className="text-[10px] uppercase">· Disabled</span>
           </div>
         </div>
       </div>
@@ -403,12 +573,77 @@ export default async function IntegrationsPage({
   );
 
   const selectedBrand =
-    brands.find(
-      (brand) => brand.code === requestedBrandCode,
-    ) ||
+    brands.find((brand) => brand.code === requestedBrandCode) ||
     brands.find((brand) => brand.code === "FORZA") ||
     brands[0] ||
     null;
+
+  const selectedBrandId = selectedBrand?.id || "";
+
+  const {
+    data: connectionsData,
+    error: connectionsError,
+  } = selectedBrandId
+    ? await supabase
+        .from("integration_connections")
+        .select(
+          "id, brand_id, provider_code, display_name, connection_status, endpoint_url, external_company_id, sync_enabled, sync_direction, last_successful_sync_at, last_error_at, last_error_message, credentials_configured, created_at, updated_at",
+        )
+        .eq("brand_id", selectedBrandId)
+        .in("provider_code", ["odoo", "ecash"])
+    : { data: [], error: null };
+
+  const connections =
+    (connectionsData || []) as IntegrationConnection[];
+
+  const connectionIds = connections.map((item) => item.id);
+
+  const {
+    data: syncRunsData,
+    error: syncRunsError,
+  } = connectionIds.length
+    ? await supabase
+        .from("integration_sync_runs")
+        .select(
+          "id, connection_id, sync_type, sync_direction, status, trigger_source, processed_count, success_count, failed_count, error_message, started_at, completed_at, created_at",
+        )
+        .in("connection_id", connectionIds)
+        .order("created_at", { ascending: false })
+        .limit(50)
+    : { data: [], error: null };
+
+  const syncRuns = (syncRunsData || []) as IntegrationSyncRun[];
+
+  const odooConnection =
+    connections.find((entry) => entry.provider_code === "odoo") ||
+    null;
+
+  const ecashConnection =
+    connections.find((entry) => entry.provider_code === "ecash") ||
+    null;
+
+  const odooRuns = odooConnection
+    ? syncRuns.filter(
+        (run) => run.connection_id === odooConnection.id,
+      )
+    : [];
+
+  const ecashRuns = ecashConnection
+    ? syncRuns.filter(
+        (run) => run.connection_id === ecashConnection.id,
+      )
+    : [];
+
+  const connectedCount = connections.filter(
+    (entry) => entry.connection_status === "connected",
+  ).length;
+
+  const enabledCount = connections.filter(
+    (entry) => entry.sync_enabled,
+  ).length;
+
+  const loadError =
+    connectionsError?.message || syncRunsError?.message || null;
 
   return (
     <DashboardShell
@@ -438,11 +673,9 @@ export default async function IntegrationsPage({
             </h1>
 
             <p className="mt-4 max-w-3xl text-sm font-semibold leading-7 text-slate-600">
-              A central workspace for connecting external ERP
-              and POS systems with Forza operational records,
-              inventory, recipes, revenue, and procurement.
-              Connections remain inactive until their
-              authentication and synchronization logic is verified.
+              Monitor Odoo ERP and eCash POS configuration,
+              connection status, synchronization history, and
+              readiness for controlled data exchange.
             </p>
 
             <div className="mt-6 flex flex-wrap gap-3">
@@ -459,19 +692,38 @@ export default async function IntegrationsPage({
           </div>
         </section>
 
+        {loadError ? (
+          <section className="rounded-2xl border border-red-200 bg-red-50 p-5">
+            <div className="flex items-start gap-3">
+              <CircleAlert
+                size={20}
+                className="mt-0.5 shrink-0 text-red-700"
+              />
+              <div>
+                <p className="text-sm font-black text-red-950">
+                  Unable to load integration records
+                </p>
+                <p className="mt-1 text-sm font-semibold text-red-800">
+                  {loadError}
+                </p>
+              </div>
+            </div>
+          </section>
+        ) : null}
+
         <section className="grid gap-4 md:grid-cols-3">
           <div className="rounded-[2rem] border border-slate-200 bg-white/85 p-5 shadow-sm">
             <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-950 text-white">
               <PlugZap size={22} />
             </div>
             <p className="text-sm font-bold text-slate-500">
-              Integration Providers
+              Registered Providers
             </p>
             <p className="mt-2 text-3xl font-black text-slate-950">
-              2
+              {connections.length}
             </p>
             <p className="mt-1 text-xs font-semibold text-slate-400">
-              Odoo ERP · eCash POS
+              Selected brand
             </p>
           </div>
 
@@ -480,13 +732,13 @@ export default async function IntegrationsPage({
               <Activity size={22} />
             </div>
             <p className="text-sm font-bold text-slate-500">
-              Active Connections
+              Recorded Connected Status
             </p>
             <p className="mt-2 text-3xl font-black text-slate-950">
-              0
+              {connectedCount}
             </p>
             <p className="mt-1 text-xs font-semibold text-slate-400">
-              No live connections configured
+              Database status, not a live API health check
             </p>
           </div>
 
@@ -495,32 +747,28 @@ export default async function IntegrationsPage({
               <Clock3 size={22} />
             </div>
             <p className="text-sm font-bold text-slate-500">
-              Sync Status
+              Sync Configurations Enabled
             </p>
-            <p className="mt-2 text-xl font-black text-slate-950">
-              Awaiting Setup
+            <p className="mt-2 text-3xl font-black text-slate-950">
+              {enabledCount}
             </p>
             <p className="mt-1 text-xs font-semibold text-slate-400">
-              No synchronization jobs enabled
+              Does not indicate a running sync worker
             </p>
           </div>
         </section>
 
         <section className="grid items-start gap-6 xl:grid-cols-2">
           <ProviderPanel
-            name="Odoo"
-            type="Enterprise Resource Planning"
-            description="A planned connection between Forza operational data and Odoo purchasing, suppliers, product records, inventory, and financial processes."
-            flows={odooFlows}
-            accent="purple"
+            provider="odoo"
+            connection={odooConnection}
+            runs={odooRuns}
           />
 
           <ProviderPanel
-            name="eCash"
-            type="Point of Sale"
-            description="A planned POS connection to import actual sold quantities, synchronize recipes, deduct ingredient consumption, and reconcile reported revenue."
-            flows={ecashFlows}
-            accent="blue"
+            provider="ecash"
+            connection={ecashConnection}
+            runs={ecashRuns}
           />
         </section>
 
@@ -536,8 +784,8 @@ export default async function IntegrationsPage({
             </h2>
 
             <p className="mt-2 max-w-3xl text-sm font-semibold leading-6 text-slate-600">
-              Live connectors must meet these requirements
-              before external records can modify operational
+              These safeguards must be implemented and verified
+              before external transactions can change operational
               or financial balances.
             </p>
           </div>
@@ -545,55 +793,53 @@ export default async function IntegrationsPage({
           <div className="grid gap-3 md:grid-cols-2">
             <ReadinessItem
               title="Secure Authentication"
-              description="API secrets must stay server-side, never inside browser source code or public environment variables."
+              description="Keep API secrets server-side and restrict credential management to authorized administrators."
             />
 
             <ReadinessItem
               title="Product and Recipe Mapping"
-              description="External SKUs and menu identifiers must be mapped to verified Forza products and recipes."
+              description="Validate provider identifiers against the correct Forza brand, outlet, product, and recipe."
             />
 
             <ReadinessItem
               title="Duplicate Prevention"
-              description="External transaction IDs must be checked before posting revenue or inventory consumption."
+              description="Use unique external event identifiers to prevent repeated sales and stock consumption."
             />
 
             <ReadinessItem
               title="Outlet-Level Control"
-              description="Every external transaction must resolve to its correct brand and outlet."
+              description="Reconcile each transaction against its actual originating brand and outlet."
             />
 
             <ReadinessItem
               title="Atomic Inventory Posting"
-              description="A confirmed sale and its ingredient movements must succeed or fail together."
+              description="Post recipe sales, ingredient movements, and revenue together using a database transaction."
             />
 
             <ReadinessItem
               title="Reconciliation and Audit Trail"
-              description="Imports, exports, reversals, failures, and corrections must remain traceable."
+              description="Maintain traceable synchronization records, failures, corrections, and reversals."
             />
           </div>
         </section>
 
         <section className="rounded-[2rem] border border-slate-200 bg-white/80 p-5">
           <div className="flex items-start gap-3">
-            <BadgeCheck
+            <ShieldCheck
               size={21}
               className="mt-0.5 shrink-0 text-slate-700"
             />
 
             <div>
               <h3 className="text-sm font-black text-slate-950">
-                Integration Panel Foundation
+                Integration Database Monitoring
               </h3>
-
               <p className="mt-1 text-sm font-semibold leading-6 text-slate-600">
-                This page prepares Odoo and eCash integration
-                management. Connection testing, credential
-                storage, mappings, sync execution, and logs
-                will require separate backend implementation.
-                No external transactions are being imported
-                or exported at this stage.
+                Provider information and synchronization history
+                are now loaded from Supabase. The page remains
+                read-only. API connection testing, credential
+                management, scheduled imports, and external data
+                posting are not active yet.
               </p>
             </div>
           </div>
