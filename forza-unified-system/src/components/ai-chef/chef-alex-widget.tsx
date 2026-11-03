@@ -3,7 +3,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Bot,
   ChefHat,
@@ -18,7 +18,8 @@ import {
   Volume2,
   X,
 } from "lucide-react";
-import type { UserRole } from "@/lib/auth/permissions";
+import { canAccessPath, type UserRole } from "@/lib/auth/permissions";
+import { chefAlexNavigationUrl, resolveChefAlexNavigation } from "@/components/ai-chef/chef-alex-navigation";
 import {
   getChefAlexPageContext,
   getChefAlexQuickQuestions,
@@ -91,6 +92,7 @@ function useTypewriterText(text: string, speed = 18) {
 
 export function ChefAlexWidget({ role }: ChefAlexWidgetProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const currentBrand = (searchParams.get("brand") || "FORZA").toUpperCase();
 
@@ -117,7 +119,7 @@ export function ChefAlexWidget({ role }: ChefAlexWidgetProps) {
       id: createMessageId(),
       role: "assistant",
       content:
-        "Chef Alex AI Manager ready. Ask for an executive performance analysis, critical operational issues, stock discrepancies, sales, or corrective actions. My responses use authorized live system records; system changes require a separate approved action.",
+        "Chef Alex AI Manager ready. Ask for an operational analysis or tell me to open any module. For example: Bring me to Sales Performance under Forza. You can also use the microphone for voice navigation.",
     },
   ]);
 
@@ -281,6 +283,25 @@ export function ChefAlexWidget({ role }: ChefAlexWidgetProps) {
     };
     setMessages((current) => [...current, userMessage]);
     setInput("");
+
+    // Navigate locally for explicit page requests; do not ask the language model
+    // to invent a destination or navigate to untrusted addresses.
+    const navigation = resolveChefAlexNavigation(cleanQuestion, currentBrand);
+    if (navigation) {
+      const allowed = !role || canAccessPath(role, navigation.path);
+      const message: ChefAlexMessage = {
+        id: createMessageId(),
+        role: "assistant",
+        content: allowed
+          ? `Opening ${navigation.label} for ${navigation.brand}...`
+          : `Your ${role} account does not have permission to open ${navigation.label}.`,
+      };
+      setMessages((current) => [...current, message]);
+      setActiveTypedMessageId(message.id);
+      if (allowed) router.push(chefAlexNavigationUrl(navigation));
+      return;
+    }
+
     setIsThinking(true);
     try {
       const answer = await getChefAlexAiAnswer(cleanQuestion);
@@ -518,7 +539,7 @@ export function ChefAlexWidget({ role }: ChefAlexWidgetProps) {
                   value={input}
                   onChange={(event) => setInput(event.target.value)}
                   className="w-full rounded-2xl border border-slate-200 bg-slate-50 py-4 pl-11 pr-4 text-sm font-bold text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-slate-950 focus:bg-white"
-                  placeholder={isListening ? "Listening to your command..." : "Ask for analysis or corrective actions..."}
+                  placeholder={isListening ? "Listening to your command..." : "Ask for analysis or say: Open sales for Forza..."}
                 />
               </div>
 
