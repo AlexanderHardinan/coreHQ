@@ -1168,13 +1168,10 @@ export function MainPanelClient({
               Multi-Outlet Command Radar
             </p>
             <h1 className="mt-3 max-w-4xl text-4xl font-black tracking-tight text-slate-950 md:text-6xl">
-              Live Alert System for Forza and Fusion
+              
             </h1>
             <p className="mt-4 max-w-3xl text-sm font-semibold leading-6 text-slate-600">
-              Full animated command center for all outlet alerts, kitchen
-              operations, bar operations, global stock risks, expiry warnings,
-              discrepancies, waste, shrinkage, inventory value, and alert
-              resolution tracking.
+              
             </p>
 
             <div className="mt-6 flex flex-wrap gap-3">
@@ -1314,7 +1311,7 @@ export function MainPanelClient({
                 Outlet Radar Map
               </p>
               <h2 className="mt-1 text-3xl font-black text-slate-950">
-                North Macedonia Operations
+                
               </h2>
             </div>
 
