@@ -3,10 +3,11 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import {
   Bot,
   ChefHat,
+  AlertTriangle,
   HelpCircle,
   Maximize2,
   Mic,
@@ -19,10 +20,31 @@ import {
 } from "lucide-react";
 import type { UserRole } from "@/lib/auth/permissions";
 import {
-  buildChefAlexAnswer,
   getChefAlexPageContext,
   getChefAlexQuickQuestions,
 } from "@/components/ai-chef/chef-alex-knowledge";
+
+type ChefAlexAlert = {
+  id: string;
+  severity: "critical" | "warning";
+  category: string;
+  brand: string;
+  outlet: string;
+  subject: string;
+  detail: string;
+  action: string;
+};
+
+type VoiceRecognition = {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+};
 
 type ChefAlexMessage = {
   id: string;
@@ -69,6 +91,8 @@ function useTypewriterText(text: string, speed = 18) {
 
 export function ChefAlexWidget({ role }: ChefAlexWidgetProps) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const currentBrand = (searchParams.get("brand") || "FORZA").toUpperCase();
 
   const quickQuestions = useMemo(
     () => getChefAlexQuickQuestions(pathname),
@@ -80,6 +104,10 @@ export function ChefAlexWidget({ role }: ChefAlexWidgetProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isVoiceEnabled, setIsVoiceEnabled] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  const [alertData, setAlertData] = useState<{ critical: number; warning: number; risks: ChefAlexAlert[]; checkedAt: string } | null>(null);
+  const [alertsError, setAlertsError] = useState("");
+  const recognitionRef = useRef<VoiceRecognition | null>(null);
   const [input, setInput] = useState("");
   const [isThinking, setIsThinking] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -89,7 +117,7 @@ export function ChefAlexWidget({ role }: ChefAlexWidgetProps) {
       id: createMessageId(),
       role: "assistant",
       content:
-        "Hello, I am Chef Alex. I can guide you through the complete Forza platform: Main Panel, Dashboard, Inventory, Kitchen Ops, Bar Ops, Recipe Maker, Sales Performance, Payroll Budget, Operational Budget, Reports, Users, Brand Management, Settings, Profile, realtime sync, UOM costing, alerts, PDF/CSV exports, and troubleshooting.",
+        "Chef Alex AI Manager ready. Ask for an executive performance analysis, critical operational issues, stock discrepancies, sales, or corrective actions. My responses use authorized live system records; system changes require a separate approved action.",
     },
   ]);
 
@@ -105,6 +133,73 @@ export function ChefAlexWidget({ role }: ChefAlexWidgetProps) {
   );
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    async function refreshAlerts() {
+      try {
+        const response = await fetch(`/api/chef-alex?brand=${encodeURIComponent(currentBrand)}`, { cache: "no-store" });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.message || "Unable to load operational alerts.");
+        if (mounted) {
+          setAlertData(result.alerts || null);
+          setAlertsError("");
+        }
+      } catch (error) {
+        if (mounted) setAlertsError(error instanceof Error ? error.message : "Alert monitoring is unavailable.");
+      }
+    }
+    void refreshAlerts();
+    const interval = window.setInterval(() => void refreshAlerts(), 90000);
+    return () => { mounted = false; window.clearInterval(interval); };
+  }, [currentBrand]);
+
+  useEffect(() => () => {
+    recognitionRef.current?.stop();
+    if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+  }, []);
+
+  function toggleListening() {
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      return;
+    }
+    const browser = window as unknown as {
+      SpeechRecognition?: new () => VoiceRecognition;
+      webkitSpeechRecognition?: new () => VoiceRecognition;
+    };
+    const Recognition = browser.SpeechRecognition || browser.webkitSpeechRecognition;
+    if (!Recognition) {
+      setAlertsError("Speech recognition is unsupported in this browser. Use Chrome or Edge with microphone permissions.");
+      return;
+    }
+    try {
+      const recognition = new Recognition();
+      recognition.lang = "en-US";
+      recognition.interimResults = false;
+      recognition.continuous = false;
+      recognition.onresult = (event) => {
+        const transcript = event.results[0]?.[0]?.transcript?.trim();
+        if (transcript) {
+          setInput(transcript);
+          void sendQuestion(transcript);
+        }
+      };
+      recognition.onerror = (event) => {
+        setIsListening(false);
+        setAlertsError(`Microphone: ${event.error}`);
+      };
+      recognition.onend = () => setIsListening(false);
+      recognitionRef.current = recognition;
+      recognition.start();
+      setAlertsError("");
+      setIsListening(true);
+    } catch {
+      setAlertsError("Unable to start speech recognition. Check microphone permissions.");
+    }
+  }
+
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({
@@ -166,71 +261,41 @@ export function ChefAlexWidget({ role }: ChefAlexWidgetProps) {
     };
   }, [activeTypedMessageId, isVoiceEnabled, latestAssistantMessage]);
 
-  async function getChefAlexAiAnswer(question: string, localGuideAnswer: string) {
+  async function getChefAlexAiAnswer(question: string) {
     const response = await fetch("/api/chef-alex", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        question,
-        pathname,
-        role,
-        localGuideAnswer,
-      }),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question, pathname, brand: currentBrand }),
     });
-
     const result = await response.json();
-
-    if (!response.ok) {
-      throw new Error(result.message || "Chef Alex AI failed.");
-    }
-
+    if (result.alerts) setAlertData(result.alerts);
+    if (!response.ok) throw new Error(result.message || "Operational analysis failed.");
     return String(result.answer || "").trim();
   }
 
   async function sendQuestion(question: string) {
     const cleanQuestion = question.trim();
-
-    if (!cleanQuestion || isThinking) {
-      return;
-    }
-
+    if (!cleanQuestion || isThinking) return;
     const userMessage: ChefAlexMessage = {
-      id: createMessageId(),
-      role: "user",
-      content: cleanQuestion,
+      id: createMessageId(), role: "user", content: cleanQuestion,
     };
-
     setMessages((current) => [...current, userMessage]);
     setInput("");
     setIsThinking(true);
-
-    const localGuideAnswer = buildChefAlexAnswer(cleanQuestion, {
-      pathname,
-      role,
-    });
-
     try {
-      const aiAnswer = await getChefAlexAiAnswer(cleanQuestion, localGuideAnswer);
-
-      const assistantMessage: ChefAlexMessage = {
-        id: createMessageId(),
-        role: "assistant",
-        content: aiAnswer || localGuideAnswer,
+      const answer = await getChefAlexAiAnswer(cleanQuestion);
+      const message: ChefAlexMessage = {
+        id: createMessageId(), role: "assistant", content: answer || "No analysis returned.",
       };
-
-      setMessages((current) => [...current, assistantMessage]);
-      setActiveTypedMessageId(assistantMessage.id);
-    } catch {
-      const assistantMessage: ChefAlexMessage = {
-        id: createMessageId(),
-        role: "assistant",
-        content: localGuideAnswer,
+      setMessages((current) => [...current, message]);
+      setActiveTypedMessageId(message.id);
+    } catch (error) {
+      const message: ChefAlexMessage = {
+        id: createMessageId(), role: "assistant",
+        content: `Live manager analysis unavailable: ${error instanceof Error ? error.message : "Unknown error"}. No action was executed.`,
       };
-
-      setMessages((current) => [...current, assistantMessage]);
-      setActiveTypedMessageId(assistantMessage.id);
+      setMessages((current) => [...current, message]);
+      setActiveTypedMessageId(message.id);
     } finally {
       setIsThinking(false);
     }
@@ -248,7 +313,7 @@ export function ChefAlexWidget({ role }: ChefAlexWidgetProps) {
           type="button"
           onClick={() => setIsOpen(true)}
           className="fixed bottom-6 right-6 z-[80] flex items-center gap-3 rounded-full border border-slate-200 bg-slate-950 px-5 py-4 text-sm font-black text-white shadow-2xl transition hover:-translate-y-1 hover:shadow-slate-400/40"
-          aria-label="Open Chef Alex assistant"
+          aria-label="Open Chef Alex AI Manager"
         >
           <span className="relative h-12 w-12 overflow-hidden rounded-full border-2 border-white bg-slate-900 shadow-lg">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -261,7 +326,10 @@ export function ChefAlexWidget({ role }: ChefAlexWidgetProps) {
             <span className="absolute -right-1 -top-1 h-4 w-4 rounded-full border-2 border-slate-950 bg-emerald-400" />
           </span>
 
-          <span className="hidden sm:block">Ask Chef Alex</span>
+          <span className="hidden sm:block">Chef Alex AI Manager</span>
+          {alertData && alertData.critical > 0 ? (
+            <span className="rounded-full bg-red-600 px-2 py-1 text-xs font-black text-white">{alertData.critical} critical</span>
+          ) : null}
         </button>
       ) : null}
 
@@ -290,7 +358,7 @@ export function ChefAlexWidget({ role }: ChefAlexWidgetProps) {
                   </div>
 
                   <p className="mt-1 text-xs font-bold text-slate-300">
-                    Complete Forza Platform Guide
+                    Operational AI Manager · Live Analysis
                   </p>
 
                   <div className="mt-2 flex items-center gap-2 text-[11px] font-bold text-slate-300">
@@ -302,10 +370,10 @@ export function ChefAlexWidget({ role }: ChefAlexWidgetProps) {
                       }`}
                     />
                     {isThinking
-                      ? "Thinking with Forza guide..."
+                      ? "Analyzing live operational records..."
                       : isSpeaking
                         ? "Speaking..."
-                        : "Ready to guide"}
+                        : "Ready to analyze"}
                   </div>
                 </div>
               </div>
@@ -315,9 +383,21 @@ export function ChefAlexWidget({ role }: ChefAlexWidgetProps) {
                   type="button"
                   onClick={() => setIsVoiceEnabled((current) => !current)}
                   className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20"
-                  aria-label="Toggle Chef Alex voice"
+                  aria-label="Toggle spoken responses"
+                  title="Toggle spoken responses"
                 >
                   {isVoiceEnabled ? <Mic size={17} /> : <MicOff size={17} />}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={toggleListening}
+                  disabled={isThinking}
+                  className={`flex h-9 w-9 items-center justify-center rounded-full text-white transition ${isListening ? "bg-red-600" : "bg-white/10 hover:bg-white/20"}`}
+                  aria-label={isListening ? "Stop voice command" : "Start voice command"}
+                  title={isListening ? "Listening — click to stop" : "Speak a management command"}
+                >
+                  {isListening ? <MicOff size={17} /> : <Mic size={17} />}
                 </button>
 
                 <button
@@ -343,8 +423,20 @@ export function ChefAlexWidget({ role }: ChefAlexWidgetProps) {
 
           <div className="border-b border-slate-200 bg-slate-50 p-4">
             <div className="mb-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-xs font-bold leading-5 text-slate-600 shadow-sm">
-              {pageContext}
+              {pageContext} · {role || "Role verified on server"} · {currentBrand}
             </div>
+            {alertData ? (
+              <button
+                type="button"
+                onClick={() => sendQuestion("Provide the current critical and warning report, affected outlets, evidence, and corrective actions.")}
+                disabled={isThinking}
+                className="mb-3 flex w-full items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-left text-xs font-black text-amber-950 disabled:opacity-50"
+              >
+                <span className="flex items-center gap-2"><AlertTriangle size={16} /> Operational alerts</span>
+                <span>{alertData.critical} critical · {alertData.warning} warning</span>
+              </button>
+            ) : null}
+            {alertsError ? <p className="mb-2 text-xs font-bold text-red-700">{alertsError}</p> : null}
 
             <div className="flex gap-2 overflow-x-auto pb-1">
               {quickQuestions.map((question) => (
@@ -403,7 +495,7 @@ export function ChefAlexWidget({ role }: ChefAlexWidgetProps) {
                 <div className="rounded-[1.35rem] border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold text-slate-500 shadow-sm">
                   <div className="flex items-center gap-2">
                     <Sparkles size={16} className="animate-spin" />
-                    Chef Alex is reading the Forza guide...
+                    Chef Alex is analyzing authorized system records...
                   </div>
                 </div>
               </div>
@@ -426,7 +518,7 @@ export function ChefAlexWidget({ role }: ChefAlexWidgetProps) {
                   value={input}
                   onChange={(event) => setInput(event.target.value)}
                   className="w-full rounded-2xl border border-slate-200 bg-slate-50 py-4 pl-11 pr-4 text-sm font-bold text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-slate-950 focus:bg-white"
-                  placeholder="Ask Chef Alex about any Forza module..."
+                  placeholder={isListening ? "Listening to your command..." : "Ask for analysis or corrective actions..."}
                 />
               </div>
 
