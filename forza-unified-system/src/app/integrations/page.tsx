@@ -30,6 +30,7 @@ import {
 } from "@/lib/auth/permissions";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { IntegrationConfigurationForm } from "@/components/integrations/integration-configuration-form";
+import { ProviderLogo } from "@/components/integrations/provider-logo";
 
 export const dynamic = "force-dynamic";
 
@@ -284,16 +285,7 @@ function ProviderPanel({
       >
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-4">
-            <div className={`flex h-20 w-40 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm ${isOdoo ? "shadow-purple-100/70" : "shadow-blue-100/70"}`}>
-              {/* Use only original provider-supplied logos at the paths below. */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={isOdoo ? "/images/integrations/odoo-logo.svg" : "/images/integrations/ecash-logo.svg"}
-                alt={isOdoo ? "Odoo logo" : "eCash POS logo"}
-                className="max-h-14 w-full object-contain"
-                loading="lazy"
-              />
-            </div>
+            <ProviderLogo provider={provider} />
 
             <div>
               <p className="text-xs font-black uppercase tracking-[0.2em] text-slate-400">
