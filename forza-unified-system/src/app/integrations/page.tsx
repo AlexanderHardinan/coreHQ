@@ -1,5 +1,4 @@
-
- // File name: src/app/integrations/page.tsx
+// File name: src/app/integrations/page.tsx
 
 import { redirect } from "next/navigation";
 import {
@@ -11,13 +10,10 @@ import {
   CircleAlert,
   CircleCheck,
   Clock3,
-  Database,
   FileCheck2,
-  KeyRound,
   Link2Off,
   LockKeyhole,
   PlugZap,
-  ReceiptText,
   RefreshCw,
   Settings2,
   ShieldCheck,
@@ -33,6 +29,7 @@ import {
   type UserRole,
 } from "@/lib/auth/permissions";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { IntegrationConfigurationForm } from "@/components/integrations/integration-configuration-form";
 
 export const dynamic = "force-dynamic";
 
@@ -287,18 +284,15 @@ function ProviderPanel({
       >
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-4">
-            <div
-              className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl ${
-                isOdoo
-                  ? "bg-purple-100 text-purple-800"
-                  : "bg-blue-100 text-blue-800"
-              }`}
-            >
-              {isOdoo ? (
-                <Database size={27} />
-              ) : (
-                <ReceiptText size={27} />
-              )}
+            <div className={`flex h-20 w-40 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm ${isOdoo ? "shadow-purple-100/70" : "shadow-blue-100/70"}`}>
+              {/* Use only original provider-supplied logos at the paths below. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={isOdoo ? "/images/integrations/odoo-logo.svg" : "/images/integrations/ecash-logo.svg"}
+                alt={isOdoo ? "Odoo logo" : "eCash POS logo"}
+                className="max-h-14 w-full object-contain"
+                loading="lazy"
+              />
             </div>
 
             <div>
@@ -393,6 +387,14 @@ function ProviderPanel({
           </div>
         ) : null}
 
+        <IntegrationConfigurationForm
+          connectionId={connection?.id || null}
+          provider={provider}
+          initialEndpointUrl={connection?.endpoint_url || null}
+          initialCompanyId={connection?.external_company_id || null}
+          initialDirection={connection?.sync_direction || (isOdoo ? "bidirectional" : "import")}
+        />
+
         <div>
           <div className="mb-4 flex items-center gap-2">
             <Workflow size={18} className="text-slate-500" />
@@ -473,18 +475,9 @@ function ProviderPanel({
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-100 px-4 py-3 text-sm font-black text-slate-400">
-            <KeyRound size={17} />
-            Configure Connection
-            <span className="text-[10px] uppercase">· Pending</span>
-          </div>
-
-          <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-100 px-4 py-3 text-sm font-black text-slate-400">
-            <RefreshCw size={17} />
-            Synchronize
-            <span className="text-[10px] uppercase">· Disabled</span>
-          </div>
+        <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-slate-100 px-4 py-3 text-sm font-black text-slate-400">
+          <RefreshCw size={17} />
+          Live Synchronization · Not Available Until API Verification
         </div>
       </div>
     </section>
