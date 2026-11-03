@@ -757,12 +757,10 @@ export default async function DashboardPage({
               Executive Performance Command
             </p>
             <h2 className="mt-3 max-w-4xl text-4xl font-black tracking-tight text-slate-950 md:text-6xl">
-              {selectedBrandName} Live Operational Matrix
+              {selectedBrandName} Dashboard
             </h2>
             <p className="mt-4 max-w-3xl text-sm font-semibold leading-6 text-slate-600">
-              Premium live dashboard for revenue, inventory health, stock
-              movement, expiry, low stock, overstock, discrepancy, kitchen and
-              bar operational performance.
+              
             </p>
 
             <div className="mt-6 flex flex-wrap gap-3">
