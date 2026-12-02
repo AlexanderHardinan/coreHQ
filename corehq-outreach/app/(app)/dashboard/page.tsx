@@ -1,5 +1,7 @@
 "use client";
 
+import { Collapsible, Icon } from "../../../src/components/outreach-ui";
+
 import { useEffect, useState } from "react";
 import { supabase } from "../../../src/lib/supabaseClient";
 
@@ -117,7 +119,7 @@ export default function DashboardPage() {
   }, []);
 
   return (
-    <div className="page">
+    <div className="page oq-dashboard">
       <style>{`
         .page{
           min-height: calc(100vh - 64px);
@@ -266,59 +268,63 @@ export default function DashboardPage() {
           <div className="shine" />
 
           <div className="content">
-            <h1 className="title">Dashboard</h1>
+            <span className="oq-eyebrow">WORKSPACE / OVERVIEW</span>
+            <h1 className="title" style={{marginTop:8}}>Dashboard</h1>
             <p className="sub">
               Live CoreHQ Outreach metrics for brands, contacts, campaigns, queue health, and last 24-hour activity.
             </p>
 
-            <div className="grid">
+            <Collapsible title="Performance overview" icon="analytics">
+<div className="grid">
               <div className="tile">
-                <p className="k">Brands</p>
+                <div className="oq-metric-top"><p className="k">Brands</p><span className="oq-metric-icon"><Icon name="layers" size={19}/></span></div>
                 <p className="v">{fmt(metrics.brands, loading)}</p>
               </div>
 
               <div className="tile">
-                <p className="k">Contacts</p>
+                <div className="oq-metric-top"><p className="k">Contacts</p><span className="oq-metric-icon"><Icon name="contacts" size={19}/></span></div>
                 <p className="v">{fmt(metrics.contacts, loading)}</p>
               </div>
 
               <div className="tile">
-                <p className="k">Campaigns</p>
+                <div className="oq-metric-top"><p className="k">Campaigns</p><span className="oq-metric-icon"><Icon name="campaigns" size={19}/></span></div>
                 <p className="v">{fmt(metrics.campaigns, loading)}</p>
               </div>
 
               <div className="tile">
-                <p className="k">Queued Emails</p>
+                <div className="oq-metric-top"><p className="k">Queued Emails</p><span className="oq-metric-icon"><Icon name="mail" size={19}/></span></div>
                 <p className="v">{fmt(metrics.queued, loading)}</p>
               </div>
 
               <div className="tile">
-                <p className="k">Sent Last 24h</p>
+                <div className="oq-metric-top"><p className="k">Sent Last 24h</p><span className="oq-metric-icon"><Icon name="check" size={19}/></span></div>
                 <p className="v">{fmt(metrics.sent24h, loading)}</p>
               </div>
 
               <div className="tile">
-                <p className="k">Opened Last 24h</p>
+                <div className="oq-metric-top"><p className="k">Opened Last 24h</p><span className="oq-metric-icon"><Icon name="eye" size={19}/></span></div>
                 <p className="v">{fmt(metrics.opened24h, loading)}</p>
               </div>
 
               <div className="tile">
-                <p className="k">Clicked Last 24h</p>
+                <div className="oq-metric-top"><p className="k">Clicked Last 24h</p><span className="oq-metric-icon"><Icon name="analytics" size={19}/></span></div>
                 <p className="v">{fmt(metrics.clicked24h, loading)}</p>
               </div>
 
               <div className="tile">
-                <p className="k">Failed Last 24h</p>
+                <div className="oq-metric-top"><p className="k">Failed Last 24h</p><span className="oq-metric-icon"><Icon name="warning" size={19}/></span></div>
                 <p className="v">{fmt(metrics.failed24h, loading)}</p>
               </div>
 
               <div className="tile">
-                <p className="k">Failed Queue</p>
+                <div className="oq-metric-top"><p className="k">Failed Queue</p><span className="oq-metric-icon"><Icon name="warning" size={19}/></span></div>
                 <p className="v">{fmt(metrics.failedQueue, loading)}</p>
               </div>
             </div>
+</Collapsible>
 
-            <div className="health">
+            <Collapsible title="Queue and system health" icon="shield">
+<div className="health">
               <div className="healthTop">
                 <div>
                   <p className="k">System Health</p>
@@ -334,6 +340,7 @@ export default function DashboardPage() {
                 </div>
               </div>
             </div>
+</Collapsible>
           </div>
         </div>
       </div>

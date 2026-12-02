@@ -1,5 +1,7 @@
 "use client";
 
+import { Collapsible } from "../../../src/components/outreach-ui";
+
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../../../src/lib/supabaseClient";
 
@@ -453,7 +455,8 @@ export default function AnalyticsPage() {
             <p className="sub">Loading analytics...</p>
           ) : (
             <>
-              <div className="selector">
+              <Collapsible title="Campaign filter" icon="filter">
+<div className="selector">
                 <div className="label">Campaign Filter</div>
                 <select
                   className="select"
@@ -468,8 +471,10 @@ export default function AnalyticsPage() {
                   ))}
                 </select>
               </div>
+</Collapsible>
 
-              <div className="grid">
+              <Collapsible title="Performance metrics" icon="analytics">
+<div className="grid">
                 <div className="metric">
                   <div className="metricLabel">Total Events</div>
                   <div className="metricValue">{metrics.totalEvents}</div>
@@ -530,11 +535,11 @@ export default function AnalyticsPage() {
                   <div className="metricValue">{metrics.failureRate}</div>
                 </div>
               </div>
+</Collapsible>
 
-              <div className="section">
-                <div className="sectionHeader">
-                  <h2 className="sectionTitle">Event Timeline (Last 14 Active Days)</h2>
-                </div>
+              <Collapsible title="Event timeline" icon="analytics">
+<div className="section">
+                
                 {timeline.length === 0 ? (
                   <p className="sub">No timeline data yet.</p>
                 ) : (
@@ -549,11 +554,11 @@ export default function AnalyticsPage() {
                   </div>
                 )}
               </div>
+</Collapsible>
 
-              <div className="section">
-                <div className="sectionHeader">
-                  <h2 className="sectionTitle">Event Breakdown</h2>
-                </div>
+              <Collapsible title="Event breakdown" icon="segments">
+<div className="section">
+                
                 {eventBreakdown.length === 0 ? (
                   <p className="sub">No event data yet.</p>
                 ) : (
@@ -567,6 +572,7 @@ export default function AnalyticsPage() {
                   </div>
                 )}
               </div>
+</Collapsible>
 
               <div className="section">
                 <div className="sectionHeader">

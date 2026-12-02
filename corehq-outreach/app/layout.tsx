@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { workspaceStyle } from "../src/components/workspace-style";
 
 export const metadata = {
   title: "CoreHQ – Outreach",
@@ -11,21 +12,21 @@ export const metadata = {
     apple: "/icons/icon-192.png",
   },
 
-  themeColor: "#0B0B0B",
 };
 
 export const viewport = {
-  themeColor: "#0B0B0B",
+  themeColor: "#101824",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
+      <head><style>{workspaceStyle}</style></head>
       <body
         style={{
           margin: 0,
           fontFamily: "system-ui, Arial, sans-serif",
-          background: "#0B0B0B",
+          background: "#0b101a",
         }}
       >
         {children}

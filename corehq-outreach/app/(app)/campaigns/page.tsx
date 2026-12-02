@@ -1,5 +1,7 @@
 "use client";
 
+import { Collapsible, Toast, useToast } from "../../../src/components/outreach-ui";
+
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../../../src/lib/supabaseClient";
@@ -80,6 +82,8 @@ export default function CampaignsPage() {
     setLoading(false);
   };
 
+  const { notice, notify } = useToast();
+
   const runWorker = async () => {
     setRunningWorker(true);
     setWorkerMessage("Processing campaign queue...");
@@ -100,9 +104,11 @@ export default function CampaignsPage() {
         `Worker complete. Processed ${json.processed || 0} email(s). Batch size: ${json.batchSize || 0}.`
       );
 
+      notify("success", `Worker complete. Processed ${json.processed || 0} email(s).`);
       await load();
     } catch (error: any) {
       setWorkerMessage(error?.message || "Worker failed.");
+      notify("error", error?.message || "Worker failed.");
     } finally {
       setRunningWorker(false);
     }
@@ -154,6 +160,7 @@ export default function CampaignsPage() {
 
   return (
     <div className="page">
+      <Toast {...notice}/>
       <style>{`
         .page{
           min-height: calc(100vh - 64px);
@@ -358,16 +365,19 @@ export default function CampaignsPage() {
           </div>
         </div>
 
-        <div className="workerBox">
+        <Collapsible title="Queue worker" icon="automation">
+<div className="workerBox">
           {workerMessage || "Manual worker is ready. Queue campaigns, then click Run Worker to send queued emails."}
         </div>
+</Collapsible>
 
         {loading ? (
           <div>Loading campaigns...</div>
         ) : campaigns.length === 0 ? (
           <div>No campaigns found.</div>
         ) : (
-          <div className="list">
+          <Collapsible title="Campaign directory" icon="campaigns">
+<div className="list">
             {campaigns.map((c) => {
               const progress = progressByCampaign.get(c.id) || emptyProgress();
 
@@ -409,6 +419,7 @@ export default function CampaignsPage() {
               );
             })}
           </div>
+</Collapsible>
         )}
       </div>
     </div>

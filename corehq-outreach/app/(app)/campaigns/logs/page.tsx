@@ -1,5 +1,7 @@
 "use client";
 
+import { Collapsible } from "../../../../src/components/outreach-ui";
+
 import { useEffect, useState } from "react";
 import { supabase } from "../../../../src/lib/supabaseClient";
 
@@ -113,7 +115,8 @@ export default function CampaignLogsPage() {
         ) : logs.length === 0 ? (
           <div>No campaign logs found.</div>
         ) : (
-          <div className="list">
+          <Collapsible title="Campaign activity" icon="logs">
+<div className="list">
             {logs.map((log) => (
               <div key={log.id} className="item">
                 <div className="top">
@@ -141,6 +144,7 @@ export default function CampaignLogsPage() {
               </div>
             ))}
           </div>
+</Collapsible>
         )}
       </div>
     </div>

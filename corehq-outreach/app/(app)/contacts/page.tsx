@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../../../src/lib/supabaseClient";
+import { Icon, Collapsible, Drawer, Toast, type ToastKind } from "../../../src/components/outreach-ui";
 
 type Contact = {
   id: string;
@@ -18,45 +19,12 @@ type Brand = {
   slug: string;
 };
 
-type ToastKind = "success" | "error" | "info";
-
 type CsvRow = {
   email: string;
   full_name: string | null;
   company: string | null;
   country: string | null;
 };
-
-function Toast({
-  open,
-  kind,
-  message,
-}: {
-  open: boolean;
-  kind: ToastKind;
-  message: string;
-}) {
-  const accent = useMemo(() => {
-    if (kind === "success") return "rgba(34,197,94,1)";
-    if (kind === "error") return "rgba(239,68,68,1)";
-    return "rgba(59,130,246,1)";
-  }, [kind]);
-
-  return (
-    <div
-      className={`toast ${open ? "toastOpen" : "toastClose"}`}
-      style={{ ["--toastAccent" as any]: accent }}
-      role="status"
-      aria-live="polite"
-    >
-      <div className="toastBar" />
-      <div className="toastBody">
-        <div className="toastDot" />
-        <div className="toastText">{message}</div>
-      </div>
-    </div>
-  );
-}
 
 /**
  * Minimal CSV line parser with quote support.
@@ -113,7 +81,19 @@ export default function ContactsPage() {
   const [brands, setBrands] = useState<Brand[]>([]);
   const [brandsLoading, setBrandsLoading] = useState(true);
 
-  const [modalOpen, setModalOpen] = useState(false);
+  const [panel, setPanel] = useState<"add" | "view" | "edit" | "delete" | null>(null);
+  const [selected, setSelected] = useState<Contact | null>(null);
+  const [formError, setFormError] = useState("");
+  const [query, setQuery] = useState("");
+  const [countryFilter, setCountryFilter] = useState("");
+  const [sort, setSort] = useState("newest");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  const [links, setLinks] = useState<{brand_id:string; opt_in_status:string; tags:string[]}[]>([]);
+  const [linksLoading, setLinksLoading] = useState(false);
+  const [linksError, setLinksError] = useState("");
+  const requestId = useRef(0);
+  const linkRequestId = useRef(0);
   const [saving, setSaving] = useState(false);
 
   const [formEmail, setFormEmail] = useState("");
@@ -161,7 +141,7 @@ export default function ContactsPage() {
     setToastOpen(true);
 
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToastOpen(false), 2600);
+    toastTimer.current = window.setTimeout(() => setToastOpen(false), kind === "error" ? 8000 : 4500);
   };
 
   useEffect(() => {
@@ -174,19 +154,26 @@ export default function ContactsPage() {
     setLoading(true);
     setError(null);
 
-    const { data, error } = await supabase
-      .from("contacts")
-      .select("*")
-      .order("created_at", { ascending: false });
-
-    if (error) {
-      setError(error.message);
-      setLoading(false);
-      return;
+    const current = ++requestId.current;
+    const rows: Contact[] = [];
+    // PostgREST normally caps responses; retrieve the entire directory in bounded batches.
+    const batchSize = 500;
+    try {
+      for (let offset = 0; ; offset += batchSize) {
+        const result = await supabase.from("contacts").select("id,email,full_name,company,country,created_at")
+          .order("created_at", { ascending: false }).order("id", { ascending: false }).range(offset, offset + batchSize - 1);
+        if (current !== requestId.current) return;
+        if (result.error) throw result.error;
+        const batch = (result.data ?? []) as Contact[];
+        rows.push(...batch);
+        if (batch.length < batchSize) break;
+      }
+      setContacts(rows);
+    } catch (err: any) {
+      if (current === requestId.current) setError(err?.message || "Could not load contacts.");
+    } finally {
+      if (current === requestId.current) setLoading(false);
     }
-
-    setContacts((data as Contact[]) ?? []);
-    setLoading(false);
   };
 
   const loadBrands = async () => {
@@ -217,20 +204,98 @@ export default function ContactsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const empty = useMemo(
-    () => !loading && contacts.length === 0,
-    [loading, contacts]
-  );
+  const countries = useMemo(() => Array.from(new Set(contacts.map(c => c.country?.trim()).filter((v): v is string => !!v))).sort(), [contacts]);
+  const filtered = useMemo(() => {
+    const search = query.trim().toLowerCase();
+    return contacts.filter(c => (!countryFilter || c.country?.trim() === countryFilter) &&
+      (!search || [c.email, c.full_name, c.company, c.country].some(v => v?.toLowerCase().includes(search))))
+      .sort((a,b) => sort === "name" ? (a.full_name || a.email).localeCompare(b.full_name || b.email) :
+        sort === "oldest" ? a.created_at.localeCompare(b.created_at) : b.created_at.localeCompare(a.created_at));
+  }, [contacts, query, countryFilter, sort]);
+  const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, pages);
+  const visibleContacts = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const companyCount = useMemo(() => new Set(contacts.map(c => c.company?.trim().toLowerCase()).filter(Boolean)).size, [contacts]);
+  useEffect(() => setPage(1), [query, countryFilter, sort, pageSize]);
+  useEffect(() => { if (page > pages) setPage(pages); }, [page, pages]);
 
   const openModal = () => {
-    setModalOpen(true);
-    setError(null);
-    // keep brand selection as-is
+    resetForm();
+    setSelected(null);
+    setFormError("");
+    setPanel("add");
   };
 
   const closeModal = () => {
     if (saving) return;
-    setModalOpen(false);
+    linkRequestId.current++;
+    setPanel(null);
+    setFormError("");
+  };
+
+  const openContact = (contact: Contact, mode: "view" | "edit" | "delete") => {
+    setSelected(contact);
+    setFormError("");
+    setFormEmail(contact.email);
+    setFormFullName(contact.full_name || "");
+    setFormCompany(contact.company || "");
+    setFormCountry(contact.country || "");
+    setPanel(mode);
+    if (mode === "view") {
+      const current = ++linkRequestId.current;
+      setLinks([]); setLinksError(""); setLinksLoading(true);
+      void (async () => {
+        try {
+          const { data, error } = await supabase.from("contact_brands").select("brand_id,opt_in_status,tags").eq("contact_id", contact.id);
+          if (current !== linkRequestId.current) return;
+          if (error) throw error;
+          setLinks((data ?? []) as typeof links);
+        } catch (err: any) {
+          if (current === linkRequestId.current) setLinksError(err?.message || "Could not load brand associations.");
+        } finally {
+          if (current === linkRequestId.current) setLinksLoading(false);
+        }
+      })();
+    }
+  };
+
+  const initials = (c: Contact) => (c.full_name?.trim() || c.email).split(/\s+/).slice(0,2).map(s => s[0]?.toUpperCase()).join("");
+
+  const handleUpdate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selected || saving) return;
+    const email = formEmail.trim();
+    if (!email) { setFormError("Email is required."); return; }
+    setSaving(true); setFormError("");
+    try {
+      const result = await supabase.from("contacts").update({
+        email, full_name: formFullName.trim() || null, company: formCompany.trim() || null, country: formCountry.trim() || null,
+      }).eq("id", selected.id).select("id").maybeSingle();
+      if (result.error) throw result.error;
+      if (!result.data) throw new Error("The contact could not be updated. Check your access permissions.");
+      showToast("success", "Contact updated.");
+      setPanel(null);
+      await loadContacts();
+    } catch (err: any) {
+      const message = err?.code === "23505" ? "This email already belongs to another contact." : err?.message || "Could not update contact.";
+      setFormError(message); showToast("error", message);
+    } finally { setSaving(false); }
+  };
+
+  const handleDelete = async () => {
+    if (!selected || saving) return;
+    setSaving(true); setFormError("");
+    try {
+      const result = await supabase.from("contacts").delete().eq("id", selected.id).select("id").maybeSingle();
+      if (result.error) throw result.error;
+      if (!result.data) throw new Error("The contact was not deleted. Check your access permissions.");
+      showToast("success", "Contact deleted.");
+      setPanel(null);
+      await loadContacts();
+    } catch (err: any) {
+      const message = err?.code === "23503" ? "This contact has dependent records and cannot be deleted under the current database rules." : err?.message || "Could not delete contact.";
+      setFormError(message); showToast("error", message);
+    } finally { setSaving(false); }
   };
 
   // Phase 4.3: CSV modal open/close (do not interfere with Add Contact modal)
@@ -307,6 +372,7 @@ export default function ContactsPage() {
     }
 
     setSaving(true);
+    setFormError("");
     showToast("info", "Saving contact…");
 
     try {
@@ -368,8 +434,9 @@ export default function ContactsPage() {
 
       await loadContacts();
       resetForm();
-      setModalOpen(false);
+      setPanel(null);
     } catch (err: any) {
+      setFormError(err?.message || "Failed to create contact.");
       showToast("error", err?.message || "Failed to create contact.");
     } finally {
       setSaving(false);
@@ -1105,71 +1172,49 @@ export default function ContactsPage() {
 
       <Toast open={toastOpen} kind={toastKind} message={toastMsg} />
 
-      <div className="wrap">
-        <div className="card">
-          <div className="shine" />
-
-          <div className="header">
-            <h1 className="title">Contacts</h1>
-
-            <div className="meta">
-              <span>{loading ? "Loading…" : `${contacts.length} total`}</span>
-
-              {/* Phase 4.3 button (added) */}
-              <button className="ghost" onClick={openImportModal} disabled={brandsLoading}>
-                Import CSV
-              </button>
-
-              <button className="btn" onClick={openModal}>
-                + Add Contact
-              </button>
-            </div>
-          </div>
-
-          {error && <div className="error">{error}</div>}
-
-          {!error && loading && (
-            <div>
-              {[...Array(5)].map((_, i) => (
-                <div key={i} style={{ marginBottom: 12 }}>
-                  <div className="skeleton" />
-                </div>
-              ))}
-            </div>
-          )}
-
-          {!error && empty && (
-            <div className="empty">
-              No contacts found. Use <strong>+ Add Contact</strong> to create your first entry.
-            </div>
-          )}
-
-          {!error && !loading && contacts.length > 0 && (
-            <table>
-              <thead>
-                <tr>
-                  <th>Email</th>
-                  <th>Full Name</th>
-                  <th>Company</th>
-                  <th>Country</th>
-                  <th>Created</th>
-                </tr>
-              </thead>
-              <tbody>
-                {contacts.map((c) => (
-                  <tr key={c.id}>
-                    <td className="email">{c.email}</td>
-                    <td>{c.full_name || "—"}</td>
-                    <td>{c.company || "—"}</td>
-                    <td>{c.country || "—"}</td>
-                    <td>{new Date(c.created_at).toLocaleDateString()}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+      <div className="oq-contact-hero">
+        <div><span className="oq-eyebrow">AUDIENCE / CONTACT DIRECTORY</span><h1>Contacts</h1><p>Manage relationships across every CoreHQ brand.</p></div>
+        <div className="oq-contact-actions">
+          <button className="oq-button" onClick={openImportModal} disabled={brandsLoading}><Icon name="upload" size={17}/> Import CSV</button>
+          <button className="oq-button oq-button-primary" onClick={openModal}><Icon name="plus" size={18}/> Add contact</button>
         </div>
       </div>
+      <Collapsible title="Audience overview" icon="analytics" subtitle="Directory coverage at a glance">
+        <div className="oq-contact-metrics">
+          <div className="oq-contact-metric"><span><Icon name="contacts"/> Total contacts</span><strong>{loading ? "—" : contacts.length.toLocaleString()}</strong></div>
+          <div className="oq-contact-metric"><span><Icon name="building"/> Companies</span><strong>{loading ? "—" : companyCount.toLocaleString()}</strong></div>
+          <div className="oq-contact-metric"><span><Icon name="globe"/> Countries</span><strong>{loading ? "—" : countries.length.toLocaleString()}</strong></div>
+        </div>
+      </Collapsible>
+      <Collapsible title="Contact directory" icon="contacts" subtitle={loading ? "Loading contacts…" : `${filtered.length.toLocaleString()} matching contacts`}>
+        <div className="oq-contact-toolbar">
+          <label className="oq-contact-search"><Icon name="search" size={18}/><input aria-label="Search contacts" placeholder="Search name, email, company…" value={query} onChange={e => setQuery(e.target.value)}/></label>
+          <select aria-label="Filter by country" value={countryFilter} onChange={e => setCountryFilter(e.target.value)}><option value="">All countries</option>{countries.map(c => <option key={c}>{c}</option>)}</select>
+          <select aria-label="Sort contacts" value={sort} onChange={e => setSort(e.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="name">Name A–Z</option></select>
+          <button className="oq-button" disabled={loading} onClick={loadContacts}><Icon name="refresh" size={16}/> Refresh</button>
+        </div>
+        {error ? <div className="oq-inline-error" role="alert">{error}</div> :
+          loading ? <div>{[0,1,2,3,4].map(i => <div key={i} style={{marginBottom:12}}><div className="skeleton"/></div>)}</div> :
+          visibleContacts.length ? <>
+            <div className="oq-contact-table-wrap"><table className="oq-contact-table"><thead><tr><th>Contact</th><th>Company</th><th>Country</th><th>Added</th><th>Actions</th></tr></thead>
+              <tbody>{visibleContacts.map(c => <tr key={c.id}>
+                <td><button className="oq-contact-identity" onClick={() => openContact(c,"view")} title="View contact"><span className="oq-contact-initials">{initials(c)}</span><div><strong>{c.full_name || "Unnamed contact"}</strong><small>{c.email}</small></div></button></td>
+                <td data-label="Company">{c.company || "—"}</td><td data-label="Country">{c.country || "—"}</td><td data-label="Added">{new Date(c.created_at).toLocaleDateString()}</td>
+                <td className="oq-contact-actions-cell"><div className="oq-contact-row-actions">
+                  <button className="oq-icon-button" title="View contact" aria-label={`View ${c.email}`} onClick={() => openContact(c,"view")}><Icon name="eye" size={17}/></button>
+                  <button className="oq-icon-button" title="Edit contact" aria-label={`Edit ${c.email}`} onClick={() => openContact(c,"edit")}><Icon name="edit" size={17}/></button>
+                  <button className="oq-icon-button oq-danger-icon" title="Delete contact" aria-label={`Delete ${c.email}`} onClick={() => openContact(c,"delete")}><Icon name="trash" size={17}/></button>
+                </div></td>
+              </tr>)}</tbody></table></div>
+            <div className="oq-contact-pagination"><span>Showing {(safePage-1)*pageSize+1}–{Math.min(safePage*pageSize,filtered.length)} of {filtered.length.toLocaleString()}</span><div>
+              <label>Rows <select aria-label="Rows per page" value={pageSize} onChange={e => setPageSize(Number(e.target.value))}><option>25</option><option>50</option><option>100</option></select></label>
+              <button className="oq-icon-button" aria-label="Previous page" disabled={safePage <= 1} onClick={() => setPage(safePage-1)}><span style={{transform:"rotate(180deg)",display:"flex"}}><Icon name="chevron"/></span></button>
+              <span>{safePage} / {pages}</span>
+              <button className="oq-icon-button" aria-label="Next page" disabled={safePage >= pages} onClick={() => setPage(safePage+1)}><Icon name="chevron"/></button>
+            </div></div>
+          </> : <div className="oq-contact-empty"><Icon name="contacts" size={34}/><h3>{contacts.length ? "No matching contacts" : "Your directory is empty"}</h3><p>{contacts.length ? "Adjust your search or country filter." : "Add a contact or import your audience from CSV."}</p>
+          {contacts.length > 0 && <button className="oq-button" onClick={() => {setQuery("");setCountryFilter("");}}>Clear filters</button>}</div>}
+      </Collapsible>
 
       {/* Phase 4.3: Import CSV modal (added) */}
       {importOpen && (
@@ -1354,123 +1399,41 @@ export default function ContactsPage() {
         </div>
       )}
 
-      {modalOpen && (
-        <div className="overlay" onMouseDown={closeModal}>
-          <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
-            <div className="modalShine" />
+      {(panel === "add" || panel === "edit") && <Drawer title={panel === "edit" ? "Edit contact" : "Add contact"} subtitle={panel === "edit" ? "Update the shared contact profile. Existing brand associations are preserved." : "Create or link a contact to a brand."} onClose={closeModal} busy={saving}>
+        <form className="oq-form" onSubmit={panel === "edit" ? handleUpdate : handleCreateContact}>
+          {panel === "add" && <label>Brand<select value={formBrandId} onChange={e => setFormBrandId(e.target.value)} disabled={brandsLoading || saving} required><option value="">Select brand</option>{brands.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
+          <label>Email address <input type="email" autoComplete="email" required placeholder="contact@company.com" value={formEmail} onChange={e => setFormEmail(e.target.value)} disabled={saving}/></label>
+          <label>Full name <input type="text" autoComplete="name" placeholder="Full name" value={formFullName} onChange={e => setFormFullName(e.target.value)} disabled={saving}/></label>
+          <label>Company <input autoComplete="organization" placeholder="Company" value={formCompany} onChange={e => setFormCompany(e.target.value)} disabled={saving}/></label>
+          <label>Country <input autoComplete="country-name" placeholder="Country" value={formCountry} onChange={e => setFormCountry(e.target.value)} disabled={saving}/></label>
+          {panel === "add" && <p className="oq-note">Existing emails retain populated fields; missing fields are filled and the brand link is ensured.</p>}
+          {panel === "edit" && selected && formEmail.trim() !== selected.email && <p className="oq-note">Changing the email updates the shared contact record; it does not alter suppression records or historical campaign snapshots.</p>}
+          {formError && <div className="oq-inline-error" role="alert">{formError}</div>}
+          <div className="oq-form-actions"><button type="button" className="oq-button" onClick={closeModal} disabled={saving}>Cancel</button><button type="submit" className="oq-button oq-button-primary" disabled={saving || (panel === "add" && (brandsLoading || !formBrandId))}><Icon name="check" size={17}/>{saving ? "Saving…" : panel === "edit" ? "Save changes" : "Create contact"}</button></div>
+        </form>
+      </Drawer>}
 
-            <div className="modalHead">
-              <div>
-                <h2 className="modalTitle">Add Contact</h2>
-                <p className="modalSub">
-                  Creates or updates a contact, then links it to a brand (contact_brands).
-                </p>
-              </div>
+      {panel === "view" && selected && <Drawer title="Contact profile" subtitle="Directory record and brand associations" onClose={closeModal}>
+        <div className="oq-profile"><span className="oq-contact-initials">{initials(selected)}</span><div><h3>{selected.full_name || "Unnamed contact"}</h3><p>{selected.email}</p></div></div>
+        <Collapsible title="Contact details" icon="contacts">
+          {([
+            ["mail","Email",selected.email],["contacts","Full name",selected.full_name],["building","Company",selected.company],
+            ["globe","Country",selected.country],["calendar","Created",new Date(selected.created_at).toLocaleString()],
+          ] as const).map(([icon,label,value]) => <div className="oq-profile-detail" key={label}><Icon name={icon}/><div><small>{label}</small><strong>{value || "—"}</strong></div></div>)}
+        </Collapsible>
+        <Collapsible title="Brand associations" icon="layers">
+          {linksLoading ? <p className="oq-note">Loading associations…</p> : linksError ? <div className="oq-inline-error">{linksError}</div> : links.length ? links.map(l => <div className="oq-profile-detail" key={l.brand_id}><Icon name="layers"/><div><strong>{brands.find(b => b.id === l.brand_id)?.name || l.brand_id}</strong><small>Opt-in: {l.opt_in_status || "—"}</small>{l.tags?.length > 0 && <small>Tags: {l.tags.join(", ")}</small>}</div></div>) : <p className="oq-note">No brand associations.</p>}
+        </Collapsible>
+        <div className="oq-form-actions"><button className="oq-button oq-button-danger" onClick={() => openContact(selected,"delete")}><Icon name="trash" size={17}/> Delete</button><button className="oq-button oq-button-primary" onClick={() => openContact(selected,"edit")}><Icon name="edit" size={17}/> Edit contact</button></div>
+      </Drawer>}
 
-              <button className="xBtn" onClick={closeModal} aria-label="Close">
-                ✕
-              </button>
-            </div>
+      {panel === "delete" && selected && <Drawer title="Delete contact?" subtitle="This action cannot be undone." onClose={closeModal} busy={saving}>
+        <div className="oq-profile"><span className="oq-contact-initials">{initials(selected)}</span><div><h3>{selected.full_name || "Unnamed contact"}</h3><p>{selected.email}</p></div></div>
+        <div className="oq-inline-error"><strong>Permanent deletion</strong><p>This removes the shared contact from the directory, not just a single brand. Existing database relationships may block deletion or cascade to linked records. Review before continuing.</p></div>
+        {formError && <p className="oq-inline-error" role="alert">{formError}</p>}
+        <div className="oq-form-actions" style={{marginTop:20}}><button className="oq-button" onClick={closeModal} disabled={saving}>Cancel</button><button className="oq-button oq-button-danger" disabled={saving} onClick={handleDelete}><Icon name="trash" size={17}/>{saving ? "Deleting…" : "Delete permanently"}</button></div>
+      </Drawer>}
 
-            <div className="modalBody">
-              <form onSubmit={handleCreateContact}>
-                <div className="grid">
-                  <div className="field" style={{ gridColumn: "1 / -1" }}>
-                    <div className="label">Brand</div>
-                    <select
-                      className="select"
-                      value={formBrandId}
-                      onChange={(e) => setFormBrandId(e.target.value)}
-                      disabled={brandsLoading || saving}
-                      required
-                    >
-                      {brandsLoading && <option value="">Loading brands…</option>}
-                      {!brandsLoading &&
-                        brands.map((b) => (
-                          <option key={b.id} value={b.id}>
-                            {b.name}
-                          </option>
-                        ))}
-                      {!brandsLoading && brands.length === 0 && (
-                        <option value="">No brands found</option>
-                      )}
-                    </select>
-                  </div>
-
-                  <div className="field" style={{ gridColumn: "1 / -1" }}>
-                    <div className="label">Email (required)</div>
-                    <input
-                      className="input"
-                      type="email"
-                      autoComplete="email"
-                      placeholder="contact@company.com"
-                      value={formEmail}
-                      onChange={(e) => setFormEmail(e.target.value)}
-                      disabled={saving}
-                      required
-                    />
-                  </div>
-
-                  <div className="field">
-                    <div className="label">Full Name</div>
-                    <input
-                      className="input"
-                      type="text"
-                      placeholder="Full name"
-                      value={formFullName}
-                      onChange={(e) => setFormFullName(e.target.value)}
-                      disabled={saving}
-                    />
-                  </div>
-
-                  <div className="field">
-                    <div className="label">Company</div>
-                    <input
-                      className="input"
-                      type="text"
-                      placeholder="Company"
-                      value={formCompany}
-                      onChange={(e) => setFormCompany(e.target.value)}
-                      disabled={saving}
-                    />
-                  </div>
-
-                  <div className="field" style={{ gridColumn: "1 / -1" }}>
-                    <div className="label">Country</div>
-                    <input
-                      className="input"
-                      type="text"
-                      placeholder="Country"
-                      value={formCountry}
-                      onChange={(e) => setFormCountry(e.target.value)}
-                      disabled={saving}
-                    />
-                  </div>
-                </div>
-
-                <div className="footer">
-                  <button
-                    type="button"
-                    className="ghost"
-                    onClick={closeModal}
-                    disabled={saving}
-                  >
-                    Cancel
-                  </button>
-
-                  <button
-                    className="btn"
-                    type="submit"
-                    disabled={saving || brandsLoading || !formBrandId}
-                  >
-                    {saving ? "Saving…" : "Create Contact"}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

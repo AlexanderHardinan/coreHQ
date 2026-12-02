@@ -1,5 +1,7 @@
 "use client";
 
+import { Collapsible } from "../../../src/components/outreach-ui";
+
 export default function DeliverabilityPage() {
   return (
     <div className="page">
@@ -71,9 +73,9 @@ export default function DeliverabilityPage() {
       <div className="card">
         <div className="shine" />
         <h1 className="title">Deliverability</h1>
-        <p className="sub">
+        <Collapsible title="Planned sender health capabilities" icon="shield"><p className="sub">
           Phase 9 will add SPF/DKIM/DMARC monitoring, warm-up tracking, bounce monitoring, and compliance enforcement.
-        </p>
+        </p></Collapsible>
       </div>
     </div>
   );

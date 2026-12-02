@@ -1,5 +1,7 @@
 "use client";
 
+import { Collapsible } from "../../../src/components/outreach-ui";
+
 export default function AutomationsPage() {
   return (
     <div className="page">
@@ -71,9 +73,9 @@ export default function AutomationsPage() {
       <div className="card">
         <div className="shine" />
         <h1 className="title">Automations</h1>
-        <p className="sub">
+        <Collapsible title="Planned automation capabilities" icon="automation"><p className="sub">
           Phase 10 will implement limited automations: welcome campaign, follow-up after CTA click, and re-engagement after inactivity (no aggressive drips).
-        </p>
+        </p></Collapsible>
       </div>
     </div>
   );

@@ -1,5 +1,7 @@
 "use client";
 
+import { Collapsible } from "../../../src/components/outreach-ui";
+
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../../../src/lib/supabaseClient";
 
@@ -250,7 +252,8 @@ export default function CampaignLogsPage() {
             Phase 11: searchable campaign activity logs for send, delivery, open, click, bounce, and failure events.
           </p>
 
-          <div className="filters">
+          <Collapsible title="Log filters" icon="filter">
+<div className="filters">
             <input
               className="input"
               value={campaignFilter}
@@ -270,8 +273,10 @@ export default function CampaignLogsPage() {
               placeholder="Filter by email/recipient"
             />
           </div>
+</Collapsible>
 
-          <div className="summary">
+          <Collapsible title="Activity log" icon="logs">
+<div className="summary">
             {loading
               ? "Loading logs..."
               : `${filteredLogs.length.toLocaleString()} log(s) found`}
@@ -343,6 +348,7 @@ export default function CampaignLogsPage() {
               Next
             </button>
           </div>
+</Collapsible>
         </div>
       </div>
     </div>

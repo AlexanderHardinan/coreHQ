@@ -1,5 +1,7 @@
 "use client";
 
+import { Collapsible, Toast } from "../../../src/components/outreach-ui";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../../../src/lib/supabaseClient";
 
@@ -11,36 +13,7 @@ type Brand = {
 
 type ToastKind = "success" | "error" | "info";
 
-function Toast({
-  open,
-  kind,
-  message,
-}: {
-  open: boolean;
-  kind: ToastKind;
-  message: string;
-}) {
-  const accent = useMemo(() => {
-    if (kind === "success") return "rgba(34,197,94,1)";
-    if (kind === "error") return "rgba(239,68,68,1)";
-    return "rgba(59,130,246,1)";
-  }, [kind]);
 
-  return (
-    <div
-      className={`toast ${open ? "toastOpen" : "toastClose"}`}
-      style={{ ["--toastAccent" as any]: accent }}
-      role="status"
-      aria-live="polite"
-    >
-      <div className="toastBar" />
-      <div className="toastBody">
-        <div className="toastDot" />
-        <div className="toastText">{message}</div>
-      </div>
-    </div>
-  );
-}
 
 type Contact = {
   id: string;
@@ -134,7 +107,7 @@ export default function SegmentsPage() {
     setToastMsg(msg);
     setToastOpen(true);
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToastOpen(false), 2600);
+    toastTimer.current = window.setTimeout(() => setToastOpen(false), kind === "error" ? 8000 : 4500);
   };
 
   useEffect(() => {
@@ -602,7 +575,8 @@ export default function SegmentsPage() {
             </div>
           </div>
 
-          <div className="grid">
+          <Collapsible title="Audience criteria" icon="filter">
+<div className="grid">
             <div className="field col12" style={{ gridColumn: "span 4" }}>
               <div className="label">Brand (required)</div>
               <select className="select" value={brandId} onChange={(e) => setBrandId(e.target.value)} disabled={brandsLoading} required>
@@ -665,8 +639,10 @@ export default function SegmentsPage() {
               <input className="input" type="text" placeholder="vip, investor, enterprise" value={tagsRaw} onChange={(e) => setTagsRaw(e.target.value)} disabled={!brandId} />
             </div>
           </div>
+</Collapsible>
 
-          <div className="previewRow">
+          <Collapsible title="Live audience count" icon="analytics">
+<div className="previewRow">
             <div>
               <div className="count">
                 {previewLoading ? <span className="skeleton" style={{ width: 120, display: "inline-block" }} /> : previewCount === null ? "—" : previewCount.toLocaleString()}
@@ -675,9 +651,11 @@ export default function SegmentsPage() {
             </div>
             <div className="hint">{hint}</div>
           </div>
+</Collapsible>
 
+          <Collapsible title="Matching contacts" icon="contacts">
           {!previewLoading && rows.length > 0 && (
-            <table>
+            <div className="oq-scroll-table"><table>
               <thead>
                 <tr>
                   <th>Email</th>
@@ -711,12 +689,14 @@ export default function SegmentsPage() {
                   );
                 })}
               </tbody>
-            </table>
+            </table></div>
           )}
+          {!previewLoading && rows.length === 0 && <p className="oq-note">No matching contacts.</p>}
+          </Collapsible>
 
           {/* ✅ ADDED — Phase 5.4 Save Segment UI only */}
           <div style={{ marginTop: 20 }}>
-            <div className="label">Save Segment</div>
+            <Collapsible title="Save segment" icon="plus">
             <div style={{ display: "flex", gap: 8 }}>
               <input
                 className="input"
@@ -735,11 +715,12 @@ export default function SegmentsPage() {
                 {savingSegment ? "Saving…" : "Save"}
               </button>
             </div>
+            </Collapsible>
           </div>
 
           {/* ✅ ADDED — Phase 5.5 Saved Segments reuse UI only */}
           <div style={{ marginTop: 20 }}>
-            <div className="label">Saved Segments</div>
+            <Collapsible title="Saved segments" icon="segments">
 
             {segmentsLoading ? (
               <div style={{ marginTop: 10 }}>
@@ -795,6 +776,7 @@ export default function SegmentsPage() {
                 ))}
               </div>
             )}
+            </Collapsible>
           </div>
         </div>
       </div>

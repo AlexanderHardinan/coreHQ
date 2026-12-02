@@ -1,5 +1,7 @@
 "use client";
 
+import { Collapsible, Toast } from "../../../src/components/outreach-ui";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../../../src/lib/supabaseClient";
 
@@ -28,36 +30,7 @@ function isValidEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 }
 
-function Toast({
-  open,
-  kind,
-  message,
-}: {
-  open: boolean;
-  kind: ToastKind;
-  message: string;
-}) {
-  const accent = useMemo(() => {
-    if (kind === "success") return "rgba(34,197,94,1)";
-    if (kind === "error") return "rgba(239,68,68,1)";
-    return "rgba(59,130,246,1)";
-  }, [kind]);
 
-  return (
-    <div
-      className={`toast ${open ? "toastOpen" : "toastClose"}`}
-      style={{ ["--toastAccent" as any]: accent }}
-      role="status"
-      aria-live="polite"
-    >
-      <div className="toastBar" />
-      <div className="toastBody">
-        <div className="toastDot" />
-        <div className="toastText">{message}</div>
-      </div>
-    </div>
-  );
-}
 
 export default function BrandSettingsPage() {
   const [brands, setBrands] = useState<Brand[]>([]);
@@ -93,7 +66,7 @@ export default function BrandSettingsPage() {
     setToastOpen(true);
 
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToastOpen(false), 2600);
+    toastTimer.current = window.setTimeout(() => setToastOpen(false), kind === "error" ? 8000 : 4500);
   };
 
   useEffect(() => {
@@ -516,7 +489,8 @@ export default function BrandSettingsPage() {
             <p className="sub">No brands found.</p>
           ) : (
             <>
-              <div className="grid">
+              <Collapsible title="Brand identity and sender details" icon="settings">
+<div className="grid">
                 <div className="field fieldFull">
                   <div className="label">Brand</div>
                   <select
@@ -567,10 +541,12 @@ export default function BrandSettingsPage() {
                   />
                 </div>
               </div>
+</Collapsible>
 
-              <div className="sectionTitle">Commercial Signature</div>
+              
 
-              <div className="grid">
+              <Collapsible title="Commercial signature" icon="templates">
+<div className="grid">
                 <div className="field">
                   <div className="label">Signature Title / Role</div>
                   <input
@@ -641,8 +617,10 @@ export default function BrandSettingsPage() {
                   />
                 </div>
               </div>
+</Collapsible>
 
-              <div className="preview">
+              <Collapsible title="Signature preview" icon="eye">
+<div className="preview">
                 <div className="previewBadge">{fromName || name || "Brand"}</div>
                 <div className="previewLine">From: {senderPreview}</div>
                 <div className="previewLine">Reply-To: {replyToEmail || "Not set"}</div>
@@ -677,6 +655,7 @@ export default function BrandSettingsPage() {
                   </div>
                 )}
               </div>
+</Collapsible>
 
               <button className="btn" onClick={saveBrand} disabled={saving}>
                 {saving ? "Saving..." : "Save Brand Settings"}

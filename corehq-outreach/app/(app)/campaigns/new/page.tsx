@@ -1,5 +1,7 @@
 "use client";
 
+import { Collapsible, Toast } from "../../../../src/components/outreach-ui";
+
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -61,36 +63,7 @@ type CampaignEditRow = {
   unsubscribe_url: string | null;
 };
 
-function InlineToast({
-  open,
-  kind,
-  message,
-}: {
-  open: boolean;
-  kind: ToastKind;
-  message: string;
-}) {
-  const accent = useMemo(() => {
-    if (kind === "success") return "rgba(34,197,94,1)";
-    if (kind === "error") return "rgba(239,68,68,1)";
-    return "rgba(59,130,246,1)";
-  }, [kind]);
 
-  return (
-    <div
-      className={`toast ${open ? "toastOpen" : "toastClose"}`}
-      style={{ ["--toastAccent" as any]: accent }}
-      role="status"
-      aria-live="polite"
-    >
-      <div className="toastBar" />
-      <div className="toastBody">
-        <div className="toastDot" />
-        <div className="toastText">{message}</div>
-      </div>
-    </div>
-  );
-}
 
 function toDatetimeLocal(value: string | null) {
   if (!value) return "";
@@ -242,7 +215,7 @@ export default function NewCampaignPage() {
     setToastOpen(true);
 
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToastOpen(false), 2400);
+    toastTimer.current = window.setTimeout(() => setToastOpen(false), kind === "error" ? 8000 : 4500);
   };
 
   useEffect(() => {
@@ -1029,7 +1002,7 @@ export default function NewCampaignPage() {
         }
       `}</style>
 
-      <InlineToast open={toastOpen} kind={toastKind} message={toastMsg} />
+      <Toast open={toastOpen} kind={toastKind} message={toastMsg} />
 
       <div className="wrap">
         <div className="card">
@@ -1079,8 +1052,9 @@ export default function NewCampaignPage() {
             </div>
           </div>
 
-          <div className="sectionTitle">Campaign Targeting</div>
-          <div className="grid" aria-label="Campaign targeting form">
+          
+          <Collapsible title="Campaign targeting" icon="filter">
+<div className="grid" aria-label="Campaign targeting form">
             <div className="field">
               <label className="label" htmlFor="brand_id">
                 Brand
@@ -1143,9 +1117,11 @@ export default function NewCampaignPage() {
               </select>
             </div>
           </div>
+</Collapsible>
 
-          <div className="sectionTitle">Campaign Recipients</div>
-          <div className="grid" aria-label="Campaign recipients form">
+          
+          <Collapsible title="Campaign recipients" icon="contacts">
+<div className="grid" aria-label="Campaign recipients form">
             <div className="field fieldFull">
               <label className="label" htmlFor="contact_select">
                 Add Contact
@@ -1252,9 +1228,11 @@ export default function NewCampaignPage() {
               <div className="previewBody">{renderProfessionalParagraphs(templatePreviewBody)}</div>
             </div>
           )}
+          </Collapsible>
 
-          <div className="sectionTitle">Campaign Meta</div>
-          <div className="grid" aria-label="Campaign meta form">
+          
+          <Collapsible title="Campaign metadata" icon="templates">
+<div className="grid" aria-label="Campaign meta form">
             <div className="field">
               <label className="label" htmlFor="name">
                 Campaign name (required)
@@ -1315,9 +1293,11 @@ export default function NewCampaignPage() {
               <input className="input" value="draft" disabled />
             </div>
           </div>
+</Collapsible>
 
-          <div className="sectionTitle">Offer Content</div>
-          <div className="grid" aria-label="Offer content form">
+          
+          <Collapsible title="Offer content" icon="campaigns">
+<div className="grid" aria-label="Offer content form">
             <div className="field">
               <label className="label" htmlFor="featured_url">
                 Featured URL (optional for draft)
@@ -1348,9 +1328,11 @@ export default function NewCampaignPage() {
               />
             </div>
           </div>
+</Collapsible>
 
-          <div className="sectionTitle">CTA Block</div>
-          <div className="grid" aria-label="CTA block form">
+          
+          <Collapsible title="Call to action" icon="spark">
+<div className="grid" aria-label="CTA block form">
             <div className="field">
               <label className="label" htmlFor="cta_primary_text">
                 Primary CTA Text
@@ -1409,9 +1391,11 @@ export default function NewCampaignPage() {
               />
             </div>
           </div>
+</Collapsible>
 
-          <div className="sectionTitle">Extra Banners</div>
-          <div className="grid" aria-label="Extra banners form">
+          
+          <Collapsible title="Extra banners" icon="layers">
+<div className="grid" aria-label="Extra banners form">
             <div className="field">
               <label className="label" htmlFor="extra_banner_url_1">
                 Extra banner URL #1
@@ -1442,9 +1426,11 @@ export default function NewCampaignPage() {
               />
             </div>
           </div>
+</Collapsible>
 
-          <div className="sectionTitle">YouTube Preview</div>
-          <div className="grid" aria-label="YouTube preview form">
+          
+          <Collapsible title="YouTube preview" icon="eye">
+<div className="grid" aria-label="YouTube preview form">
             <div className="field">
               <label className="label" htmlFor="youtube_url">
                 YouTube URL
@@ -1460,9 +1446,11 @@ export default function NewCampaignPage() {
               />
             </div>
           </div>
+</Collapsible>
 
-          <div className="sectionTitle">Footer + Compliance</div>
-          <div className="grid" aria-label="Footer and compliance form">
+          
+          <Collapsible title="Footer and compliance" icon="shield">
+<div className="grid" aria-label="Footer and compliance form">
             <div className="field">
               <label className="label" htmlFor="footer_text">
                 Campaign footer override (optional)
@@ -1504,6 +1492,7 @@ export default function NewCampaignPage() {
               />
             </div>
           </div>
+</Collapsible>
 
           <div className="help">
             Contacts added here are saved into the Campaign Preview recipient list automatically. After saving the draft,

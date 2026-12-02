@@ -1,5 +1,7 @@
 "use client";
 
+import { Collapsible, Toast, useToast } from "../../../src/components/outreach-ui";
+
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../../../src/lib/supabaseClient";
 
@@ -14,6 +16,7 @@ type SavedTemplate = {
 };
 
 export default function TemplatesPage() {
+  const { notice, notify } = useToast();
   const [templateName, setTemplateName] = useState("");
   const [subject, setSubject] = useState("");
   const [htmlBody, setHtmlBody] = useState("");
@@ -57,7 +60,7 @@ export default function TemplatesPage() {
     setTemplatesLoading(false);
 
     if (error) {
-      alert(error.message);
+      notify("error", error.message);
       setTemplates([]);
       return;
     }
@@ -74,17 +77,17 @@ export default function TemplatesPage() {
     const name = templateName.trim();
 
     if (!name) {
-      alert("Template name required");
+      notify("error", "Template name required");
       return;
     }
 
     if (!subject.trim()) {
-      alert("Subject required");
+      notify("error", "Subject required");
       return;
     }
 
     if (!htmlBody.trim()) {
-      alert("Body required");
+      notify("error", "Body required");
       return;
     }
 
@@ -99,7 +102,7 @@ export default function TemplatesPage() {
     setSaving(false);
 
     if (error) {
-      alert(error.message);
+      notify("error", error.message);
       return;
     }
 
@@ -107,7 +110,7 @@ export default function TemplatesPage() {
     setSubject("");
     setHtmlBody("");
 
-    alert("Template saved");
+    notify("success", "Template saved");
     loadTemplates();
   };
 
@@ -127,16 +130,17 @@ export default function TemplatesPage() {
     setDeletingTemplateId(null);
 
     if (error) {
-      alert(error.message);
+      notify("error", error.message);
       return;
     }
 
     setTemplates((current) => current.filter((template) => template.id !== templateId));
-    alert("Template deleted");
+    notify("success", "Template deleted");
   };
 
   return (
     <div className="page">
+      <Toast {...notice}/>
       <style>{`
         .page{
           min-height: calc(100vh - 64px);
@@ -340,7 +344,8 @@ export default function TemplatesPage() {
             
           </p>
 
-          <div className="grid">
+          <Collapsible title="Template editor" icon="edit">
+<div className="grid">
             <div className="field">
               <div className="label">Template Name</div>
               <input className="input" value={templateName} onChange={(e) => setTemplateName(e.target.value)} />
@@ -368,14 +373,18 @@ export default function TemplatesPage() {
           <button className="saveBtn" onClick={handleSaveTemplate} disabled={saving}>
             {saving ? "Saving..." : "Save Template"}
           </button>
+</Collapsible>
 
-          <div className="preview">
+          <Collapsible title="Rendered preview" icon="eye">
+<div className="preview">
             <strong>{previewSubject}</strong>
             <div style={{ marginTop: 8 }}>{previewBody}</div>
           </div>
+</Collapsible>
 
           {/* ✅ ADDED — Phase 6.3 saved templates list only */}
-          <div className="templateList">
+          <Collapsible title="Saved templates" icon="templates">
+<div className="templateList">
             <div className="label">Saved Templates</div>
 
             {templatesLoading ? (
@@ -407,6 +416,7 @@ export default function TemplatesPage() {
               ))
             )}
           </div>
+</Collapsible>
         </div>
       </div>
     </div>

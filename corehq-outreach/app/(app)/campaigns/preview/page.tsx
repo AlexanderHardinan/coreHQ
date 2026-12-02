@@ -1,5 +1,7 @@
 "use client";
 
+import { Collapsible, Toast } from "../../../../src/components/outreach-ui";
+
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -151,36 +153,7 @@ function buildFromValue(brand: BrandRow | null, fallback: string) {
   return fallback.trim() || "CoreHQ <hello@corehq.company>";
 }
 
-function InlineToast({
-  open,
-  kind,
-  message,
-}: {
-  open: boolean;
-  kind: ToastKind;
-  message: string;
-}) {
-  const accent = useMemo(() => {
-    if (kind === "success") return "rgba(34,197,94,1)";
-    if (kind === "error") return "rgba(239,68,68,1)";
-    return "rgba(59,130,246,1)";
-  }, [kind]);
 
-  return (
-    <div
-      className={`toast ${open ? "toastOpen" : "toastClose"}`}
-      style={{ ["--toastAccent" as any]: accent }}
-      role="status"
-      aria-live="polite"
-    >
-      <div className="toastBar" />
-      <div className="toastBody">
-        <div className="toastDot" />
-        <div className="toastText">{message}</div>
-      </div>
-    </div>
-  );
-}
 
 function buildBrandSignatureHtml(brand: BrandRow | null, campaignFooter: string) {
   const logo = normalizeUrlOrEmpty(brand?.logo_url);
@@ -656,7 +629,7 @@ export default function CampaignPreviewPage() {
     setToastOpen(true);
 
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToastOpen(false), 2400);
+    toastTimer.current = window.setTimeout(() => setToastOpen(false), kind === "error" ? 8000 : 4500);
   };
 
   useEffect(() => {
@@ -1312,7 +1285,7 @@ export default function CampaignPreviewPage() {
         }
       `}</style>
 
-      <InlineToast open={toastOpen} kind={toastKind} message={toastMsg} />
+      <Toast open={toastOpen} kind={toastKind} message={toastMsg} />
 
       <div className="wrap">
         <div className="card">
@@ -1364,8 +1337,9 @@ export default function CampaignPreviewPage() {
           ) : (
             <>
               <div className="grid">
-                <div className="panel">
-                  <p className="panelTitle">Rendered email preview</p>
+                <Collapsible title="Rendered email preview" icon="eye">
+<div className="panel">
+                  
                   <div className="iframeWrap">
                     <iframe
                       title="Email preview"
@@ -1374,9 +1348,11 @@ export default function CampaignPreviewPage() {
                     />
                   </div>
                 </div>
+</Collapsible>
 
-                <div className="panel">
-                  <p className="panelTitle">Send Campaign</p>
+                <Collapsible title="Campaign sending" icon="mail">
+<div className="panel">
+                  
 
                   <div className="field">
                     <label className="label" htmlFor="contact_select">
@@ -1478,16 +1454,17 @@ export default function CampaignPreviewPage() {
                     </button>
                   </div>
 
-                  <p className="panelTitle" style={{ marginTop: 14 }}>
-                    Plain text
-                  </p>
-                  <pre className="code">{text}</pre>
+                  <Collapsible title="Plain text source" icon="templates" defaultOpen={false}>
 
-                  <p className="panelTitle" style={{ marginTop: 14 }}>
-                    HTML source
-                  </p>
+                  <pre className="code">{text}</pre>
+</Collapsible>
+
+                  <Collapsible title="HTML source" icon="templates" defaultOpen={false}>
+
                   <pre className="code">{html}</pre>
+</Collapsible>
                 </div>
+</Collapsible>
               </div>
 
               <div className="hint">

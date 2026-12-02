@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "../../src/lib/supabaseClient";
+import { Icon, Toast } from "../../src/components/outreach-ui";
 
 type ToastKind = "success" | "error" | "info";
 
@@ -60,19 +61,13 @@ export default function LoginPage() {
 
   const toastTimer = useRef<number | null>(null);
 
-  const toastAccent = useMemo(() => {
-    if (toastKind === "success") return "rgba(34,197,94,1)"; // green-500
-    if (toastKind === "error") return "rgba(239,68,68,1)"; // red-500
-    return "rgba(59,130,246,1)"; // blue-500
-  }, [toastKind]);
-
   const showToast = (kind: ToastKind, msg: string) => {
     setToastKind(kind);
     setToastMsg(msg);
     setToastOpen(true);
 
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToastOpen(false), 2600);
+    toastTimer.current = window.setTimeout(() => setToastOpen(false), kind === "error" ? 8000 : 4500);
   };
 
   useEffect(() => {
@@ -104,7 +99,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="page">
+    <div className="page oq-login">
       <style>{`
         :root { color-scheme: dark; }
         .page{
@@ -342,24 +337,14 @@ export default function LoginPage() {
         }
       `}</style>
 
-      {/* Toast */}
-      <div
-        className={`toast ${toastOpen ? "toastOpen" : "toastClose"}`}
-        style={{ ["--toastAccent" as any]: toastAccent }}
-        role="status"
-        aria-live="polite"
-      >
-        <div className="toastBar" />
-        <div className="toastBody">
-          <div className="toastDot" />
-          <div className="toastText">{toastMsg}</div>
-        </div>
-      </div>
+      <Toast open={toastOpen} kind={toastKind} message={toastMsg}/>
 
       <div className="wrap">
         <div className="card">
           <div className="shine" />
-          <h1 className="title">CoreHQ – Admin Login</h1>
+          <span className="oq-logo"><Icon name="layers" size={25}/></span>
+          <span className="oq-eyebrow" style={{marginTop:18}}>COREHQ / OUTREACH</span>
+          <h1 className="title">Welcome back.</h1>
           <p className="sub">
             Single-admin access for internal outreach operations. Use your Supabase Auth credentials.
           </p>
